@@ -1,0 +1,36 @@
+from pyspark.sql.window import Window
+from pyspark.sql.functions import max, min
+
+# Sample employee data
+data = [
+    ("Abhishek", 101, 50000),
+    ("Rahul", 101, 70000),
+    ("Amit", 101, 60000),
+    ("Priya", 102, 80000),
+    ("Sneha", 102, 90000),
+    ("Neha", 102, 75000)
+]
+
+columns = ["name", "department_id", "salary"]
+
+# Create DataFrame
+df = spark.createDataFrame(data, columns)
+
+display(df)
+
+# Create department-wise window
+window_spec = Window.partitionBy("department_id")
+
+# Calculate department-wise max and min salary
+result = (
+    df.withColumn(
+        "max_salary",
+        max("salary").over(window_spec)
+    )
+    .withColumn(
+        "min_salary",
+        min("salary").over(window_spec)
+    )
+)
+
+display(result)
