@@ -1,0 +1,95 @@
+
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import (
+    col,
+    trim,
+    upper,
+    current_timestamp,
+    count
+)
+from pyspark.sql.types import (
+    StructType,
+    StructField,
+    IntegerType,
+    StringType,
+    DoubleType
+)
+
+# 1. Create Spark Session
+spark = (
+    SparkSession.builder
+    .appName("CustomerETLPipeline")
+    .getOrCreate()
+)
+
+# 2. Define Schema
+schema = StructType([
+    StructField("customer_id", IntegerType(), True),
+    StructField("customer_name", StringType(), True),
+    StructField("city", StringType(), True),
+    StructField("amount", DoubleType(), True)
+])
+
+# 3. Read Source Data
+customers = [
+    (1, "  Rahul Sharma ", "mumbai", 2500.0),
+    (2, "Priya Singh", "delhi", 4000.0),
+    (3, "Amit Kumar", "pune", 1500.0),
+    (4, "Neha Verma", "bangalore", 3200.0),
+    (5, "Rahul Sharma", "mumbai", 2500.0),
+    (6, None, "delhi", 1800.0)
+]
+
+df = spark.createDataFrame(customers, schema)
+
+print("Source Data:")
+df.show(truncate=False)
+
+# 4. Data Cleaning
+clean_df = (
+    df
+    .filter(col("customer_name").isNotNull())
+    .filter(col("amount") >= 0)
+    .dropDuplicates(["customer_id"])
+    .withColumn(
+        "customer_name",
+        trim(col("customer_name"))
+    )
+    .withColumn(
+        "city",
+        upper(trim(col("city")))
+    )
+    .withColumn(
+        "processed_timestamp",
+        current_timestamp()
+    )
+)
+
+print("Cleaned Data:")
+clean_df.show(truncate=False)
+
+# 5. Business Transformation
+city_summary = (
+    clean_df
+    .groupBy("city")
+    .agg(
+        count("customer_id").alias("total_customers")
+    )
+    .orderBy(col("total_customers").desc())
+)
+
+print("City-wise Customer Summary:")
+city_summary.show()
+
+# 6. Save Output
+clean_df.write \
+    .mode("overwrite") \
+    .parquet("output/customers")
+
+city_summary.write \
+    .mode("overwrite") \
+    .parquet("output/city_summary")
+
+print("ETL Pipeline Completed Successfully!")
+
+spark.stop()
